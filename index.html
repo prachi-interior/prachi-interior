@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interior BOQ &amp; Estimation Calculator</title>
+<style>
+:root{color-scheme:light;--navy:#10243d;--gold:#d4b46a;--muted:#526175;--line:#dce2e8;--paper:#f6f5f1}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--navy);font:15px/1.55 system-ui,-apple-system,Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:2rem 1.3rem;border-bottom:4px solid var(--gold)}
+header>div,main{max-width:1220px;margin:auto}h1{font-size:clamp(1.55rem,3vw,2.3rem);line-height:1.15;margin:0 0 .65rem}header p{margin:0;color:#dbe5f2}
+main{padding:1.3rem;display:grid;gap:1rem}section{background:white;border:1px solid var(--line);border-radius:14px;padding:1.2rem}h2{font-size:1.15rem;margin:0 0 .65rem}p{margin:.4rem 0}
+.toolbar,.controls{display:flex;align-items:end;gap:.7rem;flex-wrap:wrap}.toolbar{justify-content:space-between}
+button,input,select{font:inherit}button{border:1px solid var(--navy);border-radius:8px;padding:.55rem .85rem;background:white;color:var(--navy);cursor:pointer}button.primary{background:var(--navy);color:white}button:disabled{opacity:.5;cursor:not-allowed}button:hover:not(:disabled){box-shadow:0 0 0 2px #d4b46a}input,select{border:1px solid #abb8c6;border-radius:6px;padding:.4rem;background:white;color:inherit;width:100%;min-width:80px}input:disabled{background:#edf1f5;color:#708096}label{display:block;font-weight:600;font-size:.88rem}
+.tablewrap{overflow:auto;margin:1rem 0}.tablewrap table{border-collapse:collapse;min-width:1100px;width:100%;font-size:.88rem}th{text-align:left;font-size:.78rem;color:var(--muted);white-space:nowrap}th,td{padding:.5rem;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{min-width:160px}td:last-child{width:1%}td .line-total{font-weight:700;white-space:nowrap;display:block;padding-top:.5rem}td button{padding:.35rem .6rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin-top:1rem}.metric{padding:.85rem;border-radius:10px;border:1px solid var(--line)}.metric small{display:block;color:var(--muted)}.metric strong{font-size:1.15rem;overflow-wrap:anywhere}.metric.total{background:var(--navy);color:white;border:0}.metric.total small{color:#dbe5f2}
+.note{font-size:.88rem;color:var(--muted)}#error{color:#a12830;font-weight:600;white-space:pre-wrap}.control{width:160px}footer{font-size:.85rem;color:var(--muted);padding:0 .2rem 1rem}
+@media print{header{background:white;color:black;border-bottom:1px solid #000}header p{color:#333}.toolbar button,td button,#export,#sample,#add{display:none}.tablewrap{overflow:visible}main{padding:0}section{border:0;padding:.5rem}.tablewrap table{min-width:0;font-size:7pt}input,select{min-width:0;padding:0;font-size:7pt;border:0}.metric.total{background:white;color:black;border:1px solid #333}.metric.total small{color:#333}}
+</style>
+</head>
+<body>
+<header><div><h1>Interior BOQ &amp; Estimation Calculator</h1><p>Calculate material, labour and estimate totals privately in your browser. Currency: INR.</p></div></header>
+<main>
+<section>
+<div class="toolbar"><div><h2>Bill of quantities</h2><p class="note">Use your own verified rates. Sample items are fictional, not market rates or a quotation.</p></div><div class="controls"><button id="sample">Load sample</button><button class="primary" id="add">+ Add item</button></div></div>
+<div class="tablewrap" tabindex="0" aria-label="Editable estimate items"><table><thead><tr><th>Description</th><th>Unit</th><th>Quantity method</th><th>Qty</th><th>Length</th><th>Width</th><th>Count</th><th>Waste %</th><th>Material ₹/unit</th><th>Labour ₹/unit</th><th>Line total</th><th>Remove</th></tr></thead><tbody id="items"></tbody></table></div>
+<p class="note">For area, enter dimensions in feet with sq ft, or metres with sq m. For running units, use the corresponding length. Wastage increases material quantity only.</p>
+</section>
+<section><h2>Estimate summary</h2><div class="controls"><div class="control"><label for="discount">Overall discount (%)</label><input id="discount" type="number" min="0" max="100" step="0.01" value="0"></div><div class="control"><label for="gst">GST (%) — optional</label><input id="gst" type="number" min="0" max="100" step="0.01" value="0"></div><button id="export">Export CSV</button><button id="print">Print / save PDF</button></div><p class="note">GST is an editable estimate assumption; confirm applicable tax and rounding with your accountant. No tax is included by default.</p>
+<p id="error" role="alert"></p><div class="metrics" aria-live="polite"><div class="metric"><small>Material</small><strong id="material">—</strong></div><div class="metric"><small>Labour</small><strong id="labour">—</strong></div><div class="metric"><small>Subtotal</small><strong id="subtotal">—</strong></div><div class="metric"><small>Discount</small><strong id="discountAmount">—</strong></div><div class="metric"><small>Taxable</small><strong id="taxable">—</strong></div><div class="metric"><small>GST</small><strong id="tax">—</strong></div><div class="metric total"><small>Grand total</small><strong id="total">—</strong></div></div>
+</section>
+<footer>No tracking, login, server or saved customer records. Refreshing clears your work. Export the estimate locally if needed. Results are estimates only; validate site dimensions, scope and rates before issuing a quotation.</footer>
+</main>
+<script src="calculator.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const money=p=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);
+const template=()=>({name:'',unit:'sq ft',mode:'manual',qty:'1',length:'1',width:'1',count:'1',waste:'0',materialRate:'0',labourRate:'0'});
+let rows=[{...template(),name:'Example wall panel',qty:'10',materialRate:'100',labourRate:'50'}],result=null;
+function render(){
+  $('items').replaceChildren();
+  rows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    function addInput(key, type='number', opts=null){
+      const td=document.createElement('td');
+      let el;
+      if(opts){el=document.createElement('select');for(const [value,label] of opts){const op=document.createElement('option');op.value=value;op.textContent=label;el.append(op);}}
+      else{el=document.createElement('input');el.type=type;if(type==='number'){el.min='0';el.step=key==='count'?'1':'any';}if(key==='name')el.maxLength=120;}
+      el.setAttribute('aria-label', 'Item '+(i+1)+' '+key);el.value=r[key];
+      el.disabled=(key==='qty'&&r.mode!=='manual')||(['length','count'].includes(key)&&r.mode==='manual')||(key==='width'&&r.mode!=='area');
+      el.addEventListener('input',()=>{r[key]=el.value;if(key==='mode') {if(r.mode==='area'&&!['sq ft','sq m'].includes(r.unit))r.unit='sq ft';if(r.mode==='length'&&!['running ft','running m'].includes(r.unit))r.unit='running ft';render();}calculate();});
+      td.append(el);tr.append(td);
+    }
+    addInput('name','text');addInput('unit','select',BOQ.units.map(x=>[x,x]));addInput('mode','select',[['manual','Manual'],['area','Area L×W×count'],['length','Length×count']]);['qty','length','width','count','waste','materialRate','labourRate'].forEach(k=>addInput(k));
+    const amount=document.createElement('td');const span=document.createElement('span');span.className='line-total';span.id='line-'+i;span.textContent='—';amount.append(span);tr.append(amount);
+    const td=document.createElement('td'),btn=document.createElement('button');btn.textContent='Remove';btn.disabled=rows.length===1;btn.setAttribute('aria-label','Remove item '+(i+1));btn.addEventListener('click',()=>{rows.splice(i,1);render();calculate();});td.append(btn);tr.append(td);$('items').append(tr);
+  });$('add').disabled=rows.length>=200;
+}
+function calculate(){
+  const metrics=['material','labour','subtotal','discountAmount','taxable','tax','total'];
+  try{result=BOQ.calculate(rows,{discount:$('discount').value,gst:$('gst').value});$('error').textContent='';metrics.forEach(k=>$(k).textContent=money(result[k]));result.items.forEach((r,i)=>$('line-'+i).textContent=money(r.total));$('export').disabled=false;$('print').disabled=false;}
+  catch(e){result=null;$('error').textContent=e.message;metrics.forEach(k=>$(k).textContent='—');rows.forEach((_,i)=>$('line-'+i).textContent='—');$('export').disabled=true;$('print').disabled=true;}
+}
+$('add').addEventListener('click',()=>{if(rows.length<200){rows.push(template());render();calculate();}});
+$('sample').addEventListener('click',()=>{if(!confirm('Replace the current estimate with fictional sample items?'))return;rows=[{...template(),name:'Sample ceiling',mode:'area',length:'10',width:'12',count:'1',waste:'5',materialRate:'40',labourRate:'20'},{...template(),name:'Sample cabinet',mode:'length',unit:'running ft',length:'8',count:'1',waste:'10',materialRate:'300',labourRate:'150'},{...template(),name:'Sample hardware',unit:'nos',qty:'6',materialRate:'50',labourRate:'10'}];$('discount').value='0';$('gst').value='0';render();calculate();});
+['discount','gst'].forEach(k=>$(k).addEventListener('input',calculate));
+$('print').addEventListener('click',()=>window.print());
+$('export').addEventListener('click',()=>{if(!result)return;const url=URL.createObjectURL(new Blob(['\uFEFF',BOQ.csv(result)],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='interior-boq-estimate.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+render();calculate();
+</script>
+</body>
+</html>
